@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>洗多郎 · 自助控制台</title>
+<style>
+  :root{--bg:#0e1117;--panel:#161b22;--border:#2a313c;--fg:#e6edf3;--dim:#8b949e;
+        --accent:#2f81f7;--ok:#3fb950;--warn:#d29922;--danger:#f85149;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;font-size:14px}
+  header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  header .sub{color:var(--dim);font-size:12px}
+  .wrap{display:flex;gap:0;min-height:calc(100vh - 49px)}
+  .left{width:340px;flex:0 0 340px;border-right:1px solid var(--border);padding:16px;overflow-y:auto}
+  .right{flex:1;display:flex;flex-direction:column}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:14px}
+  .card h2{font-size:13px;margin:0 0 10px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+  label{display:block;font-size:12px;color:var(--dim);margin:8px 0 4px}
+  input,select,textarea{width:100%;background:#0d1117;border:1px solid var(--border);color:var(--fg);border-radius:6px;padding:8px 10px;font-size:13px;font-family:var(--mono)}
+  textarea{min-height:70px;resize:vertical}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+  .row{display:flex;gap:8px}
+  .row>input{flex:1}
+  button{background:var(--accent);color:#fff;border:none;border-radius:6px;padding:8px 12px;font-size:13px;cursor:pointer;white-space:nowrap}
+  button:hover{filter:brightness(1.1)}
+  button.ghost{background:var(--panel);border:1px solid var(--border);color:var(--fg)}
+  button.warn{background:var(--warn)}
+  button.danger{background:var(--danger)}
+  button.ok{background:var(--ok)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .btns{display:flex;flex-wrap:wrap;gap:8px}
+  .btns button{flex:1;min-width:88px}
+  .status{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--panel)}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--danger)}
+  .dot.ok{background:var(--ok)}
+  .status .info{color:var(--dim);font-size:12px;font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  #log{flex:1;overflow-y:auto;padding:14px;font-family:var(--mono);font-size:12px;line-height:1.55}
+  #log .line{margin:0 0 2px;white-space:pre-wrap;word-break:break-all}
+  #log .ok{color:var(--ok)} #log .err{color:var(--danger)} #log .warn{color:var(--warn)}
+  #log .dim{color:var(--dim)} #log .hl{color:var(--accent)}
+  .pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;background:#1f2937;color:var(--dim)}
+  .big{font-size:22px;font-weight:700;color:var(--ok)}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
+  th{color:var(--dim);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1>洗多郎 · 自助控制台</h1>
+  <span class="sub">纯本地 · 无后端 · token 只存你浏览器 localStorage</span>
+</header>
+<div class="wrap">
+  <div class="left">
+    <div class="card">
+      <h2>1 · 粘贴链接 / Token</h2>
+      <textarea id="raw" placeholder="把洗衣页的完整链接粘进来，例如：https://m.leyaoyao.com/pages/newWasher.html?equipmentValue=22590182&amp;url_token=eyJhbGci...&#10;&#10;也可以只粘 url_token 那串 JWT"></textarea>
+      <label>设备号 equipmentValue</label>
+      <input id="ev" placeholder="22590182">
+      <div class="btns" style="margin-top:12px">
+        <button id="btnParse" class="ghost">解析</button>
+        <button id="btnSave" class="ok">保存</button>
+      </div>
+      <div id="tokInfo" style="margin-top:10px;font-size:12px;color:var(--dim)"></div>
+    </div>
+
+    <div class="card">
+      <h2>2 · 领券</h2>
+      <div class="row">
+        <input id="claimN" type="number" value="5" min="1" max="30">
+        <button id="btnClaim" class="warn">领券 N 次</button>
+      </div>
+      <div style="margin-top:10px;font-size:12px;color:var(--dim)">每次 0.1~0.3 元随机，服务端不校验广告，可堆叠。券单独记账，不进余额。</div>
+    </div>
+
+    <div class="card">
+      <h2>3 · 查询</h2>
+      <div class="btns">
+        <button id="btnCoupon" class="ghost">券余额</button>
+        <button id="btnBalance" class="ghost">账户余额</button>
+        <button id="btnEquip" class="ghost">设备信息</button>
+        <button id="btnPkg" class="ghost">套餐</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>4 · 算价（带券）</h2>
+      <button id="btnPrice" style="width:100%">对所有套餐算实际应付</button>
+    </div>
+
+    <div class="card">
+      <h2>5 · 下单启动</h2>
+      <select id="pkgSel"><option value="">先点「套餐」加载…</option></select>
+      <div class="btns" style="margin-top:10px">
+        <button id="btnStart" class="danger">一键下单启动</button>
+      </div>
+      <div style="margin-top:10px;font-size:12px;color:var(--warn)">⚠ 会真实扣费 + 启动机器，点击前确认洗衣机门已关好、衣物已放入。</div>
+    </div>
+
+    <div class="card">
+      <h2>6 · 运行中控制</h2>
+      <div class="btns">
+        <button id="btnPause" class="ghost">暂停</button>
+        <button id="btnResume" class="ghost">继续</button>
+        <button id="btnClose" class="ghost">结束</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="status">
+      <span class="dot" id="dot"></span>
+      <span class="info" id="statusInfo">未配置 token</span>
+    </div>
+    <div id="log"></div>
+  </div>
+</div>
+
+<script>
+const BASE = 'https://m.leyaoyao.com';
+const state = {
+  token: localStorage.getItem('lyy_token') || '',
+  ev: localStorage.getItem('lyy_equipmentValue') || '22590182',
+  equip: null,   // 设备信息
+  pkgs: [],      // 套餐列表
+  coupon: null,  // 券余额
+  balance: null  // 账户余额
+};
+
+const $ = id => document.getElementById(id);
+const log = (html, cls) => {
+  const d = document.createElement('div');
+  d.className = 'line ' + (cls||'');
+  d.innerHTML = html;
+  $('log').appendChild(d);
+  $('log').scrollTop = $('log').scrollHeight;
+};
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const j = o => esc(JSON.stringify(o, null, 2));
+const short = s => s ? s.slice(0,40)+'…' : '(无)';
+
+function parseInput(s){
+  s = s || '';
+  const t = s.match(/url_token=([^&"'#\s]+)/i);
+  const ev = s.match(/equipmentValue=(\d+)/i);
+  let token = t ? decodeURIComponent(t[1]) : null;
+  if(!token){
+    const c = s.trim();
+    if(/^[\w-]+\.[\w-]+\.[\w-]+$/.test(c)) token = c;  // 裸 JWT
+  }
+  return { token, ev: ev ? ev[1] : null };
+}
+
+function jwtInfo(t){
+  try{
+    const p = t.split('.')[1];
+    const b = p.replace(/-/g,'+').replace(/_/g,'/');
+    const pad = b + '='.repeat((4 - b.length % 4) % 4);
+    return JSON.parse(atob(pad));
+  }catch(e){ return null; }
+}
+
+async function api(method, path, body){
+  const headers = { 'Authorization_Bar': state.token };
+  if(body !== undefined) headers['Content-Type'] = 'application/json';
+  const r = await fetch(BASE + path, {
+    method, headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  });
+  const txt = await r.text();
+  let json; try{ json = JSON.parse(txt); }catch(e){ json = { _raw: txt }; }
+  return { status: r.status, json };
+}
+
+function refreshStatus(){
+  const hasTok = !!state.token;
+  $('dot').className = 'dot' + (hasTok ? ' ok' : '');
+  const info = jwtInfo(state.token);
+  if(!hasTok){
+    $('statusInfo').textContent = '未配置 token —— 粘贴链接并点「解析」';
+  } else if(info && info.exp){
+    const exp = new Date(info.exp*1000);
+    const ok = exp > new Date();
+    $('statusInfo').textContent =
+      `token 用户 ${info.uid||'?'} · 过期 ${exp.toLocaleString()} · ${ok?'✅ 有效':'❌ 已过期'}`;
+  } else {
+    $('statusInfo').textContent = '已配置 token（无法解析 JWT 结构）';
+  }
+}
+
+// ---------- 配置 ----------
+$('btnParse').onclick = () => {
+  const r = parseInput($('raw').value);
+  if(r.token) state.token = r.token;
+  if(r.ev) state.ev = r.ev;
+  $('ev').value = state.ev;
+  refreshStatus();
+  const info = jwtInfo(state.token);
+  log('解析完成：token ' + short(state.token) + (info?` · uid ${info.uid} · 过期 ${new Date(info.exp*1000).toLocaleString()}`:'') + (r.ev?` · 设备 ${r.ev}`:''), 'ok');
+  if(info && info.exp*1000 < Date.now()) log('⚠ 该 token 已过期，请重新打开洗衣页拿新链接', 'err');
+};
+$('btnSave').onclick = () => {
+  if($('ev').value) state.ev = $('ev').value;
+  localStorage.setItem('lyy_token', state.token);
+  localStorage.setItem('lyy_equipment_value', state.ev);
+  log('已保存到浏览器 localStorage（本机持久）', 'ok');
+  refreshStatus();
+};
+
+// ---------- 领券 ----------
+$('btnClaim').onclick = async () => {
+  const n = parseInt($('claimN').value) || 5;
+  if(!state.token) return log('先配置 token','err');
+  let total = 0;
+  for(let i=1;i<=n;i++){
+    const {status,json} = await api('POST','/gw/washing/customer/advert/incentive-notice',{equipmentValue:state.ev});
+    if(json && json.body && json.body.result){
+      const a = json.body.amount;
+      total += a;
+      log(`领券 ${i}/${n}：+${a.toFixed(2)} 元 · 累计 ${total.toFixed(2)}`, 'ok');
+    } else {
+      log(`领券 ${i}/${n}：失败 ${status} ${j(json)}`, 'err');
+      break;
+    }
+  }
+  if(total>0) log(`本次共领 <b>${total.toFixed(2)}</b> 元券`, 'hl');
+  await queryCoupon(false);
+};
+
+// ---------- 查询 ----------
+async function queryCoupon(logIt=true){
+  const {status,json} = await api('GET',`/gw/advert/customer/advert-coupon/user-coupon/${state.ev}`);
+  if(json && json.code==='0000000'){ state.coupon = json.body; if(logIt) log(`券余额：<span class="big">${json.body}</span> 元`,'ok'); }
+  else if(logIt) log(`券余额查询失败 ${status} ${j(json)}`,'err');
+  return state.coupon;
+}
+$('btnCoupon').onclick = ()=> queryCoupon();
+
+$('btnBalance').onclick = async () => {
+  const {status,json} = await api('GET',`/gw/cb/rest/user/detail/equipment/${state.ev}?dataType=101`);
+  if(json && json.code==='0000000'){
+    const b = json.body && json.body.balance;
+    log('账户余额 body：' + j(b||json.body), 'ok');
+    if(b) log(`主余额 <b>${b.balance}</b> · totalRecharge ${json.body.statistics?.totalRecharge ?? '?'}`,'hl');
+  } else log(`余额查询失败 ${status} ${j(json)}`,'err');
+};
+
+$('btnEquip').onclick = async () => {
+  const {status,json} = await api('GET',`/gw/cb/rest/equipment/common/info?equipmentValue=${state.ev}`);
+  if(json && json.code==='0000000'){
+    state.equip = json.body;
+    log('设备信息：' + j(state.equip), 'ok');
+  } else log(`设备查询失败 ${status} ${j(json)}`,'err');
+};
+
+$('btnPkg').onclick = async () => {
+  const {status,json} = await api('GET',`/gw/washing/customer/commodity/getWashingPackage?equipmentValue=${state.ev}`);
+  if(json && json.code==='0000000'){
+    state.pkgs = (json.body && json.body.groupServiceList) || [];
+    const sel = $('pkgSel');
+    sel.innerHTML = '';
+    state.pkgs.forEach((p,i)=>{
+      const o = document.createElement('option');
+      o.value = i;
+      o.textContent = `${p.description||p.name||'套餐'} ￥${p.price?.toFixed?.(2) ?? p.price} (${p.serviceTime}min) sku ${p.skuId}`;
+      sel.appendChild(o);
+    });
+    log(`套餐 ${state.pkgs.length} 个：` + j(state.pkgs.map(p=>({name:p.description,skuId:p.skuId,price:p.price,serviceTime:p.serviceTime,lyyGroupServiceId:p.lyyGroupServiceId}))), 'ok');
+  } else log(`套餐查询失败 ${status} ${j(json)}`,'err');
+};
+
+// ---------- 算价 ----------
+async function priceOne(pkg, useCoupon){
+  const eq = state.equip || {};
+  const body = {
+    commodities:[{commodity:pkg.skuId,main:false,quantity:1}],
+    equipment:{
+      equipmentId: pkg.lyyEquipmentId ?? eq.equipmentId,
+      equipmentTypeId: pkg.lyyEquipmentTypeId ?? eq.equipmentTypeId,
+      equipmentValue: state.ev,
+      merchantId: eq.merchantId,
+      storeId: pkg.lyyEquipmentGroupId ?? eq.groupId,
+      equipmentTypeValue: eq.equipmentTypeValue || 'XYJ'
+    },
+    marketing:{activityIds:[],memberCard:'',rewardIds:[],useFlags:useCoupon?[{flag:true,type:1}]:[],platformRewards:[]},
+    payAmount:pkg.price,
+    pays:[],
+    user:{userId: (jwtInfo(state.token)||{}).uid}
+  };
+  const {status,json} = await api('POST','/gw/payment-bff/amount/count', body);
+  if(json && json.code==='0000000'){
+    const b = json.body;
+    return {ok:true, actualFee:b.actualFee, totalFee:b.totalFee, body:b};
+  }
+  return {ok:false, status, json};
+}
+
+$('btnPrice').onclick = async () => {
+  if(!state.pkgs.length) return log('先点「套餐」加载','err');
+  log(`算价开始（设备 ${state.ev}）…`,'dim');
+  for(const p of state.pkgs){
+    const r = await priceOne(p, true);
+    if(r.ok){
+      log(`<b>${p.description}</b> 原价 ${r.totalFee} → 券后实付 <b class="err">${r.actualFee}</b>`, 'hl');
+    } else {
+      log(`${p.description} 算价失败 ${r.status} ${j(r.json)}`, 'err');
+    }
+  }
+};
+
+// ---------- 控制 ----------
+async function control(action){
+  const {status,json} = await api('GET',`/gw/washing/customer/mainboard/${action}?equipmentValue=${state.ev}`);
+  log(`${action} 结果 ${status}：${j(json)}`, json&&json.code==='0000000'?'ok':'err');
+}
+$('btnPause').onclick = ()=> control('pause-order');
+$('btnResume').onclick = ()=> control('resume-order');
+$('btnClose').onclick = ()=> control('close-order');
+
+// ---------- 下单启动 ----------
+$('btnStart').onclick = async () => {
+  const idx = parseInt($('pkgSel').value);
+  if(isNaN(idx) || !state.pkgs[idx]) return log('先选择套餐','err');
+  const pkg = state.pkgs[idx];
+  const uid = (jwtInfo(state.token)||{}).uid;
+  log(`==== 下单：${pkg.description} ￥${pkg.price} ====`,'hl');
+
+  // 1. 支付校验
+  const v = await api('POST','/gw/washing/customer/payment/validate',{equipmentValue:state.ev, payType:0});
+  log('① validate：' + j(v.json), v.json&&v.json.code==='0000000'?'ok':'err');
+  if(!(v.json && v.json.code==='0000000' && v.json.body)) return log('validate 失败，中止','err');
+
+  // 2. 算价
+  const pr = await priceOne(pkg, true);
+  if(!pr.ok) return log('② 算价失败，中止','err');
+  log(`② amount/count：totalFee ${pr.totalFee} · actualFee ${pr.actualFee}`,'ok');
+
+  // 3. 预下单
+  const po = await api('POST','/gw/payment-bff/payment/route/preOrder',{
+    equipmentValue:state.ev, distributorId:state.equip?.merchantId||2427754,
+    equipmentGroupId:pkg.lyyEquipmentGroupId||state.equip?.groupId, isDivide:1, category:'pay', clientType:1
+  });
+  log('③ preOrder：' + j(po.json), po.json&&po.json.code==='0000000'?'ok':'err');
+
+  // 4. 统一下单
+  const uo = await api('POST','/gw/payment-bff/unified/order',{
+    activityIds:[], actualFee:pr.actualFee,
+    businessType:(v.json.body&&v.json.body.businessType)||28,
+    commodityList:[{commodity:pkg.skuId,main:false,quantity:1}],
+    equipmentUseFlag:true, memberCard:'', payDetailList:[],
+    payEquipmentDTO:{checkOnline:false,equipmentValue:state.ev,isThirdEquipment:false},
+    platformActivities:{}, platformRewards:[], rewardIds:[],
+    totalFee:pr.totalFee, useFlags:[{flag:true,type:1}], isBluetooth:0, transType:1, extendInfo:''
+  });
+  log('④ unified/order：' + j(uo.json), uo.json&&uo.json.code==='0000000'?'ok':'err');
+
+  // 5. 轮询结果
+  const outTradeNo = (uo.json&&uo.json.body&&uo.json.body.outTradeNo) || (uo.json&&uo.json.outTradeNo);
+  if(outTradeNo){
+    log(`⑤ 轮询订单 ${outTradeNo} …`,'dim');
+    for(let i=0;i<15;i++){
+      await new Promise(r=>setTimeout(r,2000));
+      const p = await api('GET',`/gw/payment-bff/order/base/info/${outTradeNo}/get`);
+      if(p.json && p.json.body){
+        const st = p.json.body.status;
+        log(`  轮询 ${i+1}: status=${st}`, st===2?'ok':'dim');
+        if(st===2){ log('✅ 支付成功，机器已启动','ok'); break; }
+        if(st===3||st===4){ log('❌ 支付失败','err'); break; }
+      }
+    }
+  } else {
+    log('未从下单响应取到 outTradeNo，请查看上面 unified/order 响应手动确认','warn');
+  }
+};
+
+// ---------- 启动恢复 ----------
+$('ev').value = state.ev;
+if(state.token) refreshStatus();
+else refreshStatus();
+</script>
+</body>
+</html>
